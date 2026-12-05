@@ -32,7 +32,7 @@ final class PrompterController: ObservableObject {
     /// Continuous word position of the reading point (index of the word being read).
     private(set) var displayPos: Double = 0
 
-    private var aligner = Aligner(words: [])
+    private var tracker = Tracker(words: [])
     private let listener = SpeechListener()
     private var lastTail: [String] = []
     private var lastHeard: TimeInterval = 0
@@ -71,7 +71,7 @@ final class PrompterController: ObservableObject {
         if newText != text {
             text = newText
             words = Words.tokenize(newText)
-            aligner = Aligner(words: words.map(\.norm))
+            tracker = Tracker(words: words.map(\.norm))
             matchedIndex = -1
             displayPos = 0
             var seen = Set<String>()
@@ -111,6 +111,7 @@ final class PrompterController: ObservableObject {
         guard !words.isEmpty else { return }
         let i = min(max(index, 0), words.count - 1)
         matchedIndex = i - 1
+        tracker.jump(to: i - 1)
         history = []
         lastTail = []
         let t = now()
@@ -126,15 +127,13 @@ final class PrompterController: ObservableObject {
         lastTail = tail
         let t = now()
         lastHeard = t
-        guard let e = aligner.locate(tail: tail, current: matchedIndex) else { return }
-
-        // The recognizer often revises its last word or two; ignore tiny backward wobbles.
-        if e < matchedIndex && matchedIndex - e <= 3 {
-            lastMatch = t
-            return
-        }
-        if e != matchedIndex {
-            if abs(e - matchedIndex) > 12 || e < matchedIndex { history = [] }
+        let before = matchedIndex
+        switch tracker.update(tail: tail) {
+        case .none: return
+        case .held: break
+        case .moved:
+            let e = tracker.matched
+            if abs(e - before) > 12 || e < before { history = [] }
             history.append((t, e))
             history.removeAll { t - $0.t > 8 }
             if let first = history.first, t - first.t >= 2, e > first.i {

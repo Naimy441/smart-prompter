@@ -9,6 +9,16 @@ struct ScriptWord {
 enum Words {
     private static let regex = try! NSRegularExpression(pattern: "[\\p{L}\\p{N}'’]+")
 
+    /// Very common words carry little evidence about *where* in a script someone is.
+    static let stopwords: Set<String> = [
+        "a", "an", "and", "or", "but", "so", "the", "of", "to", "in", "on", "at", "by", "for", "with", "from",
+        "as", "is", "are", "was", "were", "be", "been", "it", "its", "this", "that", "these", "those", "there",
+        "here", "i", "im", "me", "my", "we", "our", "you", "your", "they", "them", "their", "he", "she", "his",
+        "her", "not", "no", "do", "does", "did", "have", "has", "had", "if", "then", "than", "can", "will",
+        "just", "all", "what", "which", "who", "how", "one", "only", "also", "up", "out", "about", "into",
+        "over", "more", "most", "very", "now", "like", "each", "every", "same", "s", "thats", "its",
+    ]
+
     static func normalize(_ s: String) -> String {
         s.lowercased().filter { $0 != "'" && $0 != "’" }
     }
@@ -22,6 +32,8 @@ enum Words {
     }
 
     static func split(_ text: String) -> [String] { tokenize(text).map(\.norm) }
+
+    static func weight(_ w: String) -> Double { stopwords.contains(w) ? 0.25 : 1.0 }
 
     /// Loose equality that tolerates small recognition errors and plural/tense endings.
     static func similar(_ a: String, _ b: String) -> Bool {
@@ -50,6 +62,12 @@ enum Words {
 /// Finds where in the script the speaker is, given the most recent words heard.
 struct Aligner {
     let words: [String]
+    private let weights: [Double]
+
+    init(words: [String]) {
+        self.words = words
+        weights = words.map(Words.weight)
+    }
 
     /// Returns the index of the script word that was just spoken, or nil if the
     /// recent speech doesn't line up with the script (tangent, noise, silence).
@@ -57,27 +75,27 @@ struct Aligner {
         guard let last = tail.last, !words.isEmpty else { return nil }
         let n = tail.count
         let prefix = Array(tail.dropLast())
-        func score(_ e: Int) -> Int { lcs(prefix, max(0, e - 12), e) + 1 }
+        func score(_ e: Int) -> Double { weightedLCS(prefix, max(0, e - 12), e) + weights[e] }
 
         // Very little context (e.g. right after the recognizer restarts): only creep forward.
         if n < 3 {
             let lo = max(0, current + 1), hi = min(words.count - 1, current + 4)
             guard lo <= hi else { return nil }
-            for e in lo...hi where Words.similar(words[e], last) {
-                if n == 1 || score(e) == n { return e }
+            for e in lo...hi where Words.similar(words[e], last) && weights[e] == 1 {
+                return e
             }
             return nil
         }
 
-        // Local search around the current position (handles normal reading, small skips, re-reads).
-        let lo = max(0, current - 15), hi = min(words.count - 1, current + 60)
+        // Local search around the current position (normal reading, small skips, re-reads).
+        let lo = max(0, current - 10), hi = min(words.count - 1, current + 60)
         var best: (e: Int, s: Double)?
         if lo <= hi {
             for e in lo...hi where Words.similar(words[e], last) {
                 let raw = score(e)
-                guard raw >= 3 else { continue }
+                guard raw >= 2.0 else { continue }
                 let d = e - current
-                let s = Double(raw) - (d >= 0 ? 0.03 * Double(d) : 0.08 * Double(-d))
+                let s = raw - (d >= 0 ? 0.02 * Double(d) : 0.3 * Double(-d))
                 if best == nil || s > best!.s { best = (e, s) }
             }
         }
@@ -85,8 +103,8 @@ struct Aligner {
 
         // Global search (big jumps): needs strong, unambiguous evidence.
         guard n >= 5 else { return nil }
-        var top: (e: Int, s: Int)?
-        var second = 0
+        var top: (e: Int, s: Double)?
+        var second = 0.0
         for e in words.indices where (e < lo || e > hi) && Words.similar(words[e], last) {
             let s = score(e)
             if let t = top {
@@ -100,20 +118,62 @@ struct Aligner {
                 top = (e, s)
             }
         }
-        guard let t = top, t.s >= 5, t.s > second else { return nil }
+        guard let t = top, t.s >= 4.0, t.s - second >= 1.5 else { return nil }
         return t.e
     }
 
-    private func lcs(_ a: [String], _ lo: Int, _ hi: Int) -> Int {
+    private func weightedLCS(_ a: [String], _ lo: Int, _ hi: Int) -> Double {
         guard !a.isEmpty, lo < hi else { return 0 }
-        let b = words[lo..<hi]
-        var prev = [Int](repeating: 0, count: b.count + 1), cur = prev
+        let m = hi - lo
+        var prev = [Double](repeating: 0, count: m + 1), cur = prev
         for x in a {
-            for (j, y) in b.enumerated() {
-                cur[j + 1] = Words.similar(x, y) ? prev[j] + 1 : max(prev[j + 1], cur[j])
+            for j in 0..<m {
+                let y = lo + j
+                cur[j + 1] = Words.similar(x, words[y]) ? prev[j] + weights[y] : max(prev[j + 1], cur[j])
             }
             swap(&prev, &cur)
         }
-        return prev[b.count]
+        return prev[m]
+    }
+}
+
+/// Turns raw alignments into a stable reading position: small moves are taken
+/// at once, big jumps only after they're confirmed by continued reading.
+struct Tracker {
+    enum Update { case none, held, moved }
+
+    let aligner: Aligner
+    private(set) var matched = -1
+    private var pending: Int?
+
+    init(words: [String]) { aligner = Aligner(words: words) }
+
+    mutating func jump(to index: Int) {
+        matched = index
+        pending = nil
+    }
+
+    mutating func update(tail: [String]) -> Update {
+        guard let e = aligner.locate(tail: tail, current: matched) else { return .none }
+        let d = e - matched
+        // Recognizers revise their last word or two; ignore tiny backward wobbles.
+        if d <= 0 && d >= -5 {
+            pending = nil
+            return .held
+        }
+        // Normal reading (a few words at a time, allowing for dropped words).
+        if d > 0 && d <= 6 {
+            matched = e
+            pending = nil
+            return .moved
+        }
+        // Any bigger move (back, or skipping ahead): wait until the next words confirm it.
+        if let p = pending, e > p, e - p <= 8 {
+            matched = e
+            pending = nil
+            return .moved
+        }
+        pending = e
+        return .none
     }
 }
