@@ -9,11 +9,12 @@ IDENTITY=${SIGN_IDENTITY:-$(security find-identity -v -p codesigning | grep -m1 
 [[ -n "$IDENTITY" ]] || { echo "No Developer ID Application certificate found."; exit 1; }
 
 swift build -c release --arch arm64 --arch x86_64
+BIN=$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)
 APP="build/Smart Prompter.app"
 DMG="build/SmartPrompter-$VERSION.dmg"
 rm -rf "$APP" "$DMG" build/dmg
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp .build/apple/Products/Release/SmartPrompter "$APP/Contents/MacOS/"
+cp "$BIN/SmartPrompter" "$APP/Contents/MacOS/"
 cp Resources/Info.plist "$APP/Contents/"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/"
 
