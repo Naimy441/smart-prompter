@@ -59,6 +59,41 @@ enum Words {
     }
 }
 
+/// Cues are notes for the presenter, written as `$[Slide 3 - Results]`. They're shown
+/// in the prompter but never read aloud, so they're left out of voice tracking.
+enum Cues {
+    static let marker = try! NSRegularExpression(pattern: "\\$\\[([^\\]]*)\\]")
+
+    /// Removes the `$[` `]` markers. Returns the text to display and where the cues sit in it.
+    static func parse(_ text: String) -> (display: String, cues: [NSRange]) {
+        let ns = text as NSString
+        var out = "", outLen = 0, last = 0
+        var cues: [NSRange] = []
+        for m in marker.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+            let before = ns.substring(with: NSRange(location: last, length: m.range.location - last))
+            out += before
+            outLen += (before as NSString).length
+            let inner = ns.substring(with: m.range(at: 1)).trimmingCharacters(in: .whitespacesAndNewlines)
+            cues.append(NSRange(location: outLen, length: (inner as NSString).length))
+            out += inner
+            outLen += (inner as NSString).length
+            last = NSMaxRange(m.range)
+        }
+        out += ns.substring(from: last)
+        return (out, cues)
+    }
+
+    /// The words that are meant to be spoken (positions are in the display text).
+    static func spokenWords(display: String, cues: [NSRange]) -> [ScriptWord] {
+        Words.tokenize(display).filter { w in !cues.contains { NSLocationInRange(w.range.location, $0) } }
+    }
+
+    static func spokenWordCount(_ text: String) -> Int {
+        let (display, cues) = parse(text)
+        return spokenWords(display: display, cues: cues).count
+    }
+}
+
 /// Finds where in the script the speaker is, given the most recent words heard.
 struct Aligner {
     let words: [String]

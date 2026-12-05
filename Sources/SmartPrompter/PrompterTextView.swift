@@ -94,6 +94,8 @@ struct PrompterTextView: NSViewRepresentable {
         private let bright = NSColor.white.withAlphaComponent(0.95)
         private let dim = NSColor.white.withAlphaComponent(0.30)
         private let accent = NSColor(calibratedRed: 0.55, green: 0.84, blue: 1.0, alpha: 1)
+        private let cue = NSColor(calibratedRed: 1.0, green: 0.74, blue: 0.32, alpha: 0.95)
+        private let cueDim = NSColor(calibratedRed: 1.0, green: 0.74, blue: 0.32, alpha: 0.35)
 
         init(controller: PrompterController) { self.controller = controller }
 
@@ -125,6 +127,17 @@ struct PrompterTextView: NSViewRepresentable {
                 .foregroundColor: bright,
                 .paragraphStyle: para,
             ]))
+            // Cues: smaller, spaced-out amber labels, with a little air above them.
+            let cuePara = NSMutableParagraphStyle()
+            cuePara.lineSpacing = fontSize * 0.2
+            cuePara.paragraphSpacingBefore = fontSize * 0.35
+            for r in controller.cueRanges where NSMaxRange(r) <= (tv.textStorage?.length ?? 0) {
+                tv.textStorage?.addAttributes([
+                    .font: NSFont.systemFont(ofSize: max(12, fontSize * 0.5), weight: .bold),
+                    .kern: max(0.6, fontSize * 0.03),
+                    .paragraphStyle: cuePara,
+                ], range: r)
+            }
             renderedMatch = Int.min
             recolor()
         }
@@ -160,6 +173,11 @@ struct PrompterTextView: NSViewRepresentable {
                 colorWord(old + 1, m, in: storage)
             }
             colorWord(m + 1, m, in: storage)
+            // Cues keep their own color: bright ahead of you, faded once passed.
+            let b = boundary(m)
+            for r in controller.cueRanges where NSMaxRange(r) <= storage.length {
+                storage.addAttribute(.foregroundColor, value: r.location < b ? cueDim : cue, range: r)
+            }
             storage.endEditing()
             renderedMatch = m
         }

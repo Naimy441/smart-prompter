@@ -24,6 +24,7 @@ Smart Prompter listens as you read and scrolls your script to match your voice. 
 - **Waits through tangents.** Scrolling stops when what you say isn't in the script, and starts again when you come back to it.
 - **Sized by the window.** Make the window bigger to see more of the script, or smaller to see less.
 - **Clear reading cues.** Words you've read fade out, and the next word to say is highlighted.
+- **Presenter cues.** Wrap notes like `$[Slide 3 - Results]` in `$[ ]`. They show as amber labels in the prompter and never confuse the voice tracking.
 - **Opens your files.** `.txt`, `.md`, `.docx`, `.doc`, `.rtf`, `.odt`, `.html` and `.pdf`.
 - **Liquid Glass design.** Frosted glass window and controls that follow macOS's own look.
 - **One-click updates.** Checks for new versions and installs them from inside the app.
@@ -36,6 +37,18 @@ Smart Prompter listens as you read and scrolls your script to match your voice. 
 2. Press **Start** (⌘↩) and allow microphone and speech recognition access.
 3. Start reading. Click any word to jump to it.
 
+### Cues
+
+Anything inside `$[ ]` is a cue: a note for you, not something to read aloud. Use cues for slide changes, demo steps or reminders:
+
+```
+$[Slide 4 - Results]
+Here's the main result. Blue is 2023 models, red is 2026 models.
+$[Click to the chart]
+```
+
+Cues are highlighted in the editor. In the prompter they appear as smaller amber labels, and tracking skips them. Select text and press **⌘K** (or click **Cue**) to turn it into a cue.
+
 | Shortcut | Action |
 |---|---|
 | Space | Start or stop listening |
@@ -44,6 +57,7 @@ Smart Prompter listens as you read and scrolls your script to match your voice. 
 | ⌘R | Go back to the start |
 | ⌘= / ⌘− | Larger or smaller text |
 | ⌘O | Open a file |
+| ⌘K | Make the selection a cue (in the editor) |
 
 ### A note on screen sharing
 

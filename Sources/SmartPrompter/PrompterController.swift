@@ -26,7 +26,10 @@ final class PrompterController: ObservableObject {
     @Published private(set) var status: Status = .idle
     @Published private(set) var wpm = 0
     @Published private(set) var matchedIndex = -1
+    /// The script as shown in the prompter (cue markers removed).
     @Published private(set) var text = ""
+    private(set) var cueRanges: [NSRange] = []
+    private var source = ""
 
     private(set) var words: [ScriptWord] = []
     /// Continuous word position of the reading point (index of the word being read).
@@ -68,9 +71,12 @@ final class PrompterController: ObservableObject {
     }
 
     func load(_ newText: String) {
-        if newText != text {
-            text = newText
-            words = Words.tokenize(newText)
+        if newText != source {
+            source = newText
+            let parsed = Cues.parse(newText)
+            cueRanges = parsed.cues
+            text = parsed.display
+            words = Cues.spokenWords(display: parsed.display, cues: parsed.cues)
             tracker = Tracker(words: words.map(\.norm))
             matchedIndex = -1
             displayPos = 0

@@ -9,7 +9,7 @@ struct EditorView: View {
     @State private var importing = false
     @State private var importError: String?
 
-    private var wordCount: Int { Words.split(script).count }
+    private var wordCount: Int { Cues.spokenWordCount(script) }
 
     @ViewBuilder private var updateControl: some View {
         switch updater.state {
@@ -63,6 +63,14 @@ struct EditorView: View {
                     .monospacedDigit()
                     .lineLimit(1)
                     .layoutPriority(-1)
+                Button { NotificationCenter.default.post(name: .wrapCue, object: nil) } label: {
+                    Label("Cue", systemImage: "flag")
+                        .font(.system(size: 13, weight: .medium))
+                }
+                .buttonStyle(.glass)
+                .controlSize(.regular)
+                .keyboardShortcut("k", modifiers: .command)
+                .help("Turn the selection into a cue: shown in the prompter, never tracked (⌘K)")
                 Button { importing = true } label: {
                     Label("Open", systemImage: "doc.text")
                         .font(.system(size: 13, weight: .medium))
@@ -89,17 +97,15 @@ struct EditorView: View {
             .padding(.top, 1)
 
             ZStack(alignment: .topLeading) {
-                TextEditor(text: $script)
-                    .font(.system(size: 17))
-                    .lineSpacing(4)
-                    .scrollContentBackground(.hidden)
-                    .padding(14)
+                ScriptEditor(text: $script)
+                    .padding(4)
                 if script.isEmpty {
-                    Text("Paste or type your script…")
+                    Text("Paste or type your script…\nWrap presenter notes in $[ ] to make them cues.")
                         .font(.system(size: 17))
+                        .lineSpacing(4)
                         .foregroundStyle(.tertiary)
-                        .padding(.horizontal, 19)
-                        .padding(.vertical, 14)
+                        .padding(.leading, 21)
+                        .padding(.top, 16)
                         .allowsHitTesting(false)
                 }
             }
