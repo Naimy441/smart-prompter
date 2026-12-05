@@ -27,7 +27,7 @@ Smart Prompter listens as you read and scrolls your script to match your voice. 
 - **Opens your files.** `.txt`, `.md`, `.docx`, `.doc`, `.rtf`, `.odt`, `.html` and `.pdf`.
 - **Liquid Glass design.** Frosted glass window and controls that follow macOS's own look.
 - **Stays out of the way.** Floats above other windows and follows you across Spaces and full-screen apps.
-- **Hidden from screen sharing.** Hides the window from screen captures where macOS allows it (see the note below).
+- **Hidden from screen sharing.** The prompter stays out of screen recordings and screen shares, including full-display capture in OBS (see the note below). Toggle it with the eye button.
 
 ## Usage
 
@@ -46,10 +46,11 @@ Smart Prompter listens as you read and scrolls your script to match your voice. 
 
 ### A note on screen sharing
 
-Smart Prompter uses macOS's standard setting for keeping a window out of screen recordings. Some capture tools respect it. Since macOS 15, though, apps built on Apple's ScreenCaptureKit (including OBS **Display Capture** and full-screen sharing in many meeting apps) capture every window regardless. To keep the prompter out of your video, do one of these:
+Smart Prompter marks its window as excluded from screen capture. Tools built on Apple's ScreenCaptureKit (OBS's **macOS Screen Capture** source, QuickTime, and modern meeting apps) leave it out, even when capturing the whole display.
 
-- Share or capture a single window or app instead of the whole display.
-- Put the prompter on a screen you aren't capturing.
+**OBS:** use the **macOS Screen Capture** source with Method set to **Display Capture**. Don't use the older source called just **Display Capture**: it's deprecated, reads the screen directly, and *will* show the prompter. If your scene already has that source, replace it.
+
+Support for this setting has varied between macOS releases, so give your setup a quick test before recording. Turn hiding off with the eye button in the control bar when you want the prompter to show up in a capture.
 
 ## Requirements
 
