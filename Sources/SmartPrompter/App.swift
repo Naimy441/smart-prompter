@@ -12,6 +12,13 @@ struct SmartPrompterApp: App {
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentMinSize)
         .defaultSize(width: 760, height: 460)
+        .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") {
+                    Task { await Updater.shared.check(userInitiated: true) }
+                }
+            }
+        }
     }
 }
 
@@ -77,6 +84,7 @@ struct RootView: View {
     @AppStorage("floating") private var floating = true
     @AppStorage("hideFromCapture") private var hidden = true
     @State private var editing = true
+    @ObservedObject private var updater = Updater.shared
 
     var body: some View {
         ZStack {
@@ -100,6 +108,21 @@ struct RootView: View {
         .background(GlassBackground().ignoresSafeArea())
         .background(WindowConfigurator(floating: floating, hidden: hidden))
         .preferredColorScheme(.dark)
+        .task { await updater.check() }
+        .alert(item: $updater.prompt) { prompt in
+            switch prompt {
+            case .upToDate:
+                Alert(title: Text("You're up to date"),
+                      message: Text("Smart Prompter \(Updater.currentVersion) is the latest version."))
+            case .available(let version):
+                Alert(title: Text("Smart Prompter \(version) is available"),
+                      message: Text("You have \(Updater.currentVersion). Install now? The app will restart."),
+                      primaryButton: .default(Text("Install")) { Task { await updater.install() } },
+                      secondaryButton: .cancel(Text("Later")))
+            case .failed(let message):
+                Alert(title: Text("Update failed"), message: Text(message))
+            }
+        }
     }
 }
 

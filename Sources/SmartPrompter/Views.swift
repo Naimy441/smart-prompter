@@ -5,10 +5,36 @@ struct EditorView: View {
     var onStart: () -> Void
 
     @AppStorage("fileName") private var fileName = ""
+    @ObservedObject private var updater = Updater.shared
     @State private var importing = false
     @State private var importError: String?
 
     private var wordCount: Int { Words.split(script).count }
+
+    @ViewBuilder private var updateControl: some View {
+        switch updater.state {
+        case .available(let version):
+            Button { Task { await updater.install() } } label: {
+                Label("Update to \(version)", systemImage: "arrow.down.circle.fill")
+                    .font(.system(size: 12, weight: .semibold))
+            }
+            .buttonStyle(.glassProminent)
+            .tint(.green)
+            .help("Download, install and restart")
+        case .downloading, .installing:
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text(updater.state == .downloading ? "Downloading…" : "Installing…")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .glassEffect(.regular, in: .capsule)
+        default:
+            EmptyView()
+        }
+    }
 
     private func open(_ result: Result<URL, Error>) {
         do {
@@ -30,6 +56,7 @@ struct EditorView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer(minLength: 8)
+                updateControl
                 Text("\(wordCount) words · ~\(max(1, Int((Double(wordCount) / 150).rounded()))) min")
                     .font(.system(size: 12))
                     .foregroundStyle(.tertiary)
