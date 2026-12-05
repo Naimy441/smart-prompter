@@ -180,12 +180,20 @@ struct Tracker {
     let aligner: Aligner
     private(set) var matched = -1
     private var pending: Int?
+    private var pendingCount = 0
+    /// Word indices currently visible on screen. Jumps to text you can't see need far more evidence.
+    var visible: ClosedRange<Int>?
+
+    /// Consecutive confirming detections needed before a big move.
+    static let confirmOnScreen = 5
+    static let confirmOffScreen = 8
 
     init(words: [String]) { aligner = Aligner(words: words) }
 
     mutating func jump(to index: Int) {
         matched = index
         pending = nil
+        pendingCount = 0
     }
 
     mutating func update(tail: [String]) -> Update {
@@ -194,21 +202,31 @@ struct Tracker {
         // Recognizers revise their last word or two; ignore tiny backward wobbles.
         if d <= 0 && d >= -5 {
             pending = nil
+            pendingCount = 0
             return .held
         }
         // Normal reading (a few words at a time, allowing for dropped words).
         if d > 0 && d <= 6 {
             matched = e
             pending = nil
+            pendingCount = 0
             return .moved
         }
-        // Any bigger move (back, or skipping ahead): wait until the next words confirm it.
+        // Any bigger move (back, or skipping ahead) must be confirmed by continued reading
+        // from the new spot: briefly if you can see it, for several words if you can't.
         if let p = pending, e > p, e - p <= 8 {
-            matched = e
-            pending = nil
-            return .moved
+            pendingCount += 1
+        } else {
+            pendingCount = 1
         }
         pending = e
+        let onScreen = visible?.contains(e) ?? true
+        if pendingCount >= (onScreen ? Self.confirmOnScreen : Self.confirmOffScreen) {
+            matched = e
+            pending = nil
+            pendingCount = 0
+            return .moved
+        }
         return .none
     }
 }

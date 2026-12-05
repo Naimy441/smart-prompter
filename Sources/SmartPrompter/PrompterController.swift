@@ -113,17 +113,26 @@ final class PrompterController: ObservableObject {
 
     func toggle() { isRunning ? stop() : start() }
 
-    func jump(to index: Int) {
+    /// Moves the reading position. `snap` places it there at once (used after a manual scroll,
+    /// when the text is already where the reader wants it).
+    func jump(to index: Int, snap: Bool = false) {
         guard !words.isEmpty else { return }
         let i = min(max(index, 0), words.count - 1)
         matchedIndex = i - 1
         tracker.jump(to: i - 1)
+        if snap {
+            displayPos = Double(i)
+            posVelocity = 0
+        }
         history = []
         lastTail = []
         let t = now()
         lastProgress = t; lastMatch = t
         if isListening { status = atEnd ? .finished : .following }
     }
+
+    /// Word range currently on screen, reported by the prompter view.
+    func setVisible(_ range: ClosedRange<Int>?) { tracker.visible = range }
 
     func nudge(_ delta: Int) { jump(to: matchedIndex + 1 + delta) }
 

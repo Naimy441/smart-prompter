@@ -130,7 +130,7 @@ struct PrompterView: View {
 
     @State private var hovering = true
 
-    private var showBar: Bool { hovering || controller.status != .following }
+    private var showBar: Bool { hovering || !controller.isRunning }
 
     var body: some View {
         GeometryReader { geo in
@@ -138,10 +138,17 @@ struct PrompterView: View {
                 PrompterTextView(controller: controller, fontSize: fontSize)
                     .mask(LinearGradient(stops: [
                         .init(color: .clear, location: 0),
-                        .init(color: .black, location: 0.16),
-                        .init(color: .black, location: 0.80),
+                        .init(color: .black, location: 0.09),
+                        .init(color: .black, location: 0.91),
                         .init(color: .clear, location: 1),
                     ], startPoint: .top, endPoint: .bottom))
+
+                // While the bar is hidden, a small dot keeps the status visible without covering text.
+                StatusDot(status: controller.status)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .opacity(showBar ? 0 : 1)
+                    .animation(.smooth(duration: 0.3), value: showBar)
 
                 controlBar(compact: geo.size.width < 480)
                     .padding(12)
@@ -200,11 +207,27 @@ struct PrompterView: View {
     }
 }
 
+struct StatusDot: View {
+    let status: PrompterController.Status
+    var body: some View {
+        Circle()
+            .fill(StatusPill.color(for: status))
+            .frame(width: 8, height: 8)
+            .shadow(color: StatusPill.color(for: status).opacity(0.8), radius: 4)
+            .padding(7)
+            .glassEffect(.regular, in: .circle)
+            .help(StatusPill.label(for: status, wpm: 0))
+    }
+}
+
 struct StatusPill: View {
     let status: PrompterController.Status
     let wpm: Int
 
-    private var info: (String, Color) {
+    static func color(for status: PrompterController.Status) -> Color { StatusPill(status: status, wpm: 0).info.1 }
+    static func label(for status: PrompterController.Status, wpm: Int) -> String { StatusPill(status: status, wpm: wpm).info.0 }
+
+    fileprivate var info: (String, Color) {
         switch status {
         case .idle: ("Ready", .gray)
         case .starting: ("Starting…", .yellow)

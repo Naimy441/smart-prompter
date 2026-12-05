@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Fraction of the window height where the line being read sits.
-let readingLine: CGFloat = 0.36
+let readingLine: CGFloat = 0.28
 
 private func now() -> TimeInterval { ProcessInfo.processInfo.systemUptime }
 
@@ -90,6 +90,8 @@ struct PrompterTextView: NSViewRepresentable {
         private var lastPos = -1.0
         private var lastPosChange: TimeInterval = 0
         private var scrollVelocity: CGFloat = 0
+        private var userScrolling = false
+        private var lastVisibleReport: TimeInterval = 0
 
         private let bright = NSColor.white.withAlphaComponent(0.95)
         private let dim = NSColor.white.withAlphaComponent(0.30)
@@ -203,6 +205,28 @@ struct PrompterTextView: NSViewRepresentable {
             return y0 + (y1 - y0) * f
         }
 
+        /// First word whose text reaches the given vertical position (text view coordinates).
+        private func wordIndex(atY y: CGFloat) -> Int? {
+            guard let tv = textView, let lm = tv.layoutManager, let tc = tv.textContainer else { return nil }
+            let w = controller.words
+            guard !w.isEmpty else { return nil }
+            let g = lm.glyphIndex(for: CGPoint(x: 1, y: y - tv.textContainerOrigin.y), in: tc)
+            let c = lm.characterIndexForGlyph(at: g)
+            return w.firstIndex(where: { NSMaxRange($0.range) > c }) ?? w.count - 1
+        }
+
+        /// Tells the tracker which words are readable on screen (inside the fades).
+        private func reportVisible(clip: NSClipView, t: TimeInterval) {
+            guard t - lastVisibleReport > 0.2 else { return }
+            lastVisibleReport = t
+            let top = clip.bounds.origin.y, h = clip.bounds.height
+            guard let lo = wordIndex(atY: top + h * 0.1), let hi = wordIndex(atY: top + h * 0.9), lo <= hi else {
+                controller.setVisible(nil)
+                return
+            }
+            controller.setVisible(lo...hi)
+        }
+
         private func tick() {
             let t = now()
             let dt = min(0.1, t - lastTick)
@@ -217,8 +241,25 @@ struct PrompterTextView: NSViewRepresentable {
             let clip = scroll.contentView
             let h = clip.bounds.height
             guard h > 0 else { return }
+            reportVisible(clip: clip, t: t)
+
+            // Manual scrolling: hands off while you scroll; when you stop, the word on the
+            // reading line becomes your new position, so tracking continues from there.
+            if t - scroll.lastUserScroll < 0.6 {
+                userScrolling = true
+                scrollVelocity = 0
+                return
+            }
+            if userScrolling {
+                userScrolling = false
+                if let i = wordIndex(atY: clip.bounds.origin.y + h * readingLine) {
+                    controller.jump(to: i, snap: true)
+                    lastPos = controller.displayPos
+                }
+            }
+
             let follow = snapNext || controller.isRunning || t - lastPosChange < 1.0
-            guard follow, t - scroll.lastUserScroll > 1.5 else { scrollVelocity = 0; return }
+            guard follow else { scrollVelocity = 0; return }
 
             let target = y - h * readingLine
             var o = clip.bounds.origin
