@@ -29,6 +29,10 @@ final class PrompterController: ObservableObject {
     /// The script as shown in the prompter (cue markers removed).
     @Published private(set) var text = ""
     private(set) var cueRanges: [NSRange] = []
+    /// How long this script should take, if the user set a target.
+    @Published var targetSeconds: Int?
+    private var elapsedAccum: TimeInterval = 0
+    private var runStart: TimeInterval?
     private var source = ""
 
     private(set) var words: [ScriptWord] = []
@@ -77,6 +81,7 @@ final class PrompterController: ObservableObject {
             cueRanges = parsed.cues
             text = parsed.display
             words = Cues.spokenWords(display: parsed.display, cues: parsed.cues)
+            resetTimer()
             tracker = Tracker(words: words.map(\.norm))
             matchedIndex = -1
             displayPos = 0
@@ -107,6 +112,7 @@ final class PrompterController: ObservableObject {
     }
 
     func stop() {
+        pauseTimer()
         listener.stop()
         status = .idle
     }
@@ -129,6 +135,28 @@ final class PrompterController: ObservableObject {
         let t = now()
         lastProgress = t; lastMatch = t
         if isListening { status = atEnd ? .finished : .following }
+    }
+
+    // MARK: Timer
+
+    /// Reading time so far. Runs while you're reading (not before the first words, not after the end).
+    var elapsed: TimeInterval { elapsedAccum + (runStart.map { now() - $0 } ?? 0) }
+    var remainingWords: Int { max(0, words.count - (matchedIndex + 1)) }
+
+    func resetTimer() {
+        elapsedAccum = 0
+        runStart = runStart == nil ? nil : now()
+    }
+
+    private func pauseTimer() {
+        if let s = runStart { elapsedAccum += now() - s }
+        runStart = nil
+    }
+
+    private func updateTimer() {
+        let counting = [.following, .paused, .offScript].contains(status)
+        if counting && runStart == nil { runStart = now() }
+        if !counting && runStart != nil { pauseTimer() }
     }
 
     /// Word range currently on screen, reported by the prompter view.
@@ -166,6 +194,7 @@ final class PrompterController: ObservableObject {
 
     /// Called every frame by the prompter view.
     func tick(dt: Double) {
+        updateTimer()
         let t = now()
         if isListening && atEnd {
             if status != .finished { status = .finished }

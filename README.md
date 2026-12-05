@@ -25,6 +25,8 @@ Smart Prompter listens as you read and scrolls your script to match your voice. 
 - **Sized by the window.** Make the window bigger to see more of the script, or smaller to see less.
 - **Clear reading cues.** Words you've read fade out, and the next word to say is highlighted.
 - **Presenter cues.** Wrap notes like `$[Slide 3 - Results]` in `$[ ]`. They show as amber labels in the prompter and never confuse the voice tracking.
+- **Timer and pace.** Set a target time and the corner shows how much time is left, plus whether you'll finish early or late at your current pace.
+- **Script library.** Keep as many scripts as you like. Each autosaves and remembers its own target time.
 - **Opens your files.** `.txt`, `.md`, `.docx`, `.doc`, `.rtf`, `.odt`, `.html` and `.pdf`.
 - **Liquid Glass design.** Frosted glass window and controls that follow macOS's own look.
 - **One-click updates.** Checks for new versions and installs them from inside the app.
@@ -33,9 +35,22 @@ Smart Prompter listens as you read and scrolls your script to match your voice. 
 
 ## Usage
 
-1. Paste your script, or click **Open** (⌘O) to load a file.
+1. Paste your script, or choose **Import File…** (⌘O) to load one.
 2. Press **Start** (⌘↩) and allow microphone and speech recognition access.
 3. Start reading. Click any word to jump to it.
+
+### Scripts
+
+Click the script name at the top left to switch scripts, or to create, import, duplicate, rename or delete one. Edits save automatically. Scripts are plain text files in `~/Library/Application Support/Smart Prompter/Scripts`, and deleted ones go to the Trash.
+
+### Timer
+
+Click **Time** to set how long the script should take, or pick **Use estimate**. While you read, the top-right corner shows two numbers:
+
+- **Time left.** It turns red and counts up once you're over.
+- **Pace.** "on pace", or how far ahead (green, **−0:20**) or behind (orange, **+0:35**) you'll finish at your current words per minute. Hover over it to see the wpm you need to finish on time.
+
+Without a target, the corner shows the time you've been reading and an estimate of the time left. The timer runs only while you're reading. **⌘R** resets it, and so does right-clicking the timer.
 
 ### Cues
 
@@ -54,9 +69,10 @@ Cues are highlighted in the editor. In the prompter they appear as smaller amber
 | Space | Start or stop listening |
 | Esc | Back to the editor |
 | ↑ / ↓ | Move back or ahead |
-| ⌘R | Go back to the start |
+| ⌘R | Go back to the start and reset the timer |
 | ⌘= / ⌘− | Larger or smaller text |
-| ⌘O | Open a file |
+| ⌘N | New script |
+| ⌘O | Import a file |
 | ⌘K | Make the selection a cue (in the editor) |
 
 ### A note on screen sharing

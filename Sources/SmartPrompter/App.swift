@@ -13,6 +13,12 @@ struct SmartPrompterApp: App {
         .windowResizability(.contentMinSize)
         .defaultSize(width: 760, height: 460)
         .commands {
+            CommandGroup(replacing: .newItem) {
+                Button("New Script") { ScriptLibrary.shared.newScript() }
+                    .keyboardShortcut("n", modifiers: .command)
+                Button("Import File…") { ScriptLibrary.shared.importing = true }
+                    .keyboardShortcut("o", modifiers: .command)
+            }
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…") {
                     Task { await Updater.shared.check(userInitiated: true) }
@@ -27,6 +33,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.appearance = NSAppearance(named: .darkAqua)
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        MainActor.assumeIsolated { ScriptLibrary.shared.saveNow() }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
@@ -79,7 +89,7 @@ struct WindowConfigurator: NSViewRepresentable {
 
 struct RootView: View {
     @StateObject private var controller = PrompterController()
-    @AppStorage("script") private var script = sampleScript
+    @ObservedObject private var library = ScriptLibrary.shared
     @AppStorage("fontSize") private var fontSize = 34.0
     @AppStorage("floating") private var floating = true
     @AppStorage("hideFromCapture") private var hidden = true
@@ -89,8 +99,10 @@ struct RootView: View {
     var body: some View {
         ZStack {
             if editing {
-                EditorView(script: $script) {
-                    controller.load(script)
+                EditorView(library: library) {
+                    library.saveNow()
+                    controller.load(library.text)
+                    controller.targetSeconds = library.current?.targetSeconds
                     withAnimation(.smooth(duration: 0.35)) { editing = false }
                     controller.start()
                 }
