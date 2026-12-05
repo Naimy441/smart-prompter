@@ -1,0 +1,112 @@
+import AppKit
+import SwiftUI
+
+@main
+struct SmartPrompterApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
+    var body: some Scene {
+        Window("Smart Prompter", id: "main") {
+            RootView()
+        }
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentMinSize)
+        .defaultSize(width: 760, height: 460)
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate()
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+}
+
+/// Frosted, desktop-blurring window background.
+struct GlassBackground: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let v = NSVisualEffectView()
+        v.material = .hudWindow
+        v.blendingMode = .behindWindow
+        v.state = .active
+        return v
+    }
+    func updateNSView(_ v: NSVisualEffectView, context: Context) {}
+}
+
+/// Applies window-level behavior: always-on-top and hiding from screen capture.
+struct WindowConfigurator: NSViewRepresentable {
+    var floating: Bool
+    var hidden: Bool
+
+    func makeNSView(context: Context) -> ConfigView { ConfigView() }
+    func updateNSView(_ v: ConfigView, context: Context) {
+        v.floating = floating
+        v.hideFromCapture = hidden
+        v.apply()
+    }
+
+    final class ConfigView: NSView {
+        var floating = true
+        var hideFromCapture = true
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            apply()
+        }
+        func apply() {
+            guard let w = window else { return }
+            w.sharingType = hideFromCapture ? .none : .readOnly
+            w.level = floating ? .floating : .normal
+            // When pinned, follow the user to every Space, including full-screen apps.
+            w.collectionBehavior.insert(.fullScreenAuxiliary)
+            if floating { w.collectionBehavior.insert(.canJoinAllSpaces) } else { w.collectionBehavior.remove(.canJoinAllSpaces) }
+            w.isMovableByWindowBackground = true
+            w.titlebarAppearsTransparent = true
+            w.titleVisibility = .hidden
+        }
+    }
+}
+
+struct RootView: View {
+    @StateObject private var controller = PrompterController()
+    @AppStorage("script") private var script = sampleScript
+    @AppStorage("fontSize") private var fontSize = 34.0
+    @AppStorage("floating") private var floating = true
+    @AppStorage("hideFromCapture") private var hidden = true
+    @State private var editing = true
+
+    var body: some View {
+        ZStack {
+            if editing {
+                EditorView(script: $script) {
+                    controller.load(script)
+                    withAnimation(.smooth(duration: 0.35)) { editing = false }
+                    controller.start()
+                }
+                .transition(.opacity)
+            } else {
+                PrompterView(controller: controller, fontSize: $fontSize, floating: $floating, hidden: $hidden) {
+                    controller.stop()
+                    withAnimation(.smooth(duration: 0.35)) { editing = true }
+                }
+                .transition(.opacity)
+            }
+        }
+        .ignoresSafeArea()
+        .frame(minWidth: 300, minHeight: 170)
+        .background(GlassBackground().ignoresSafeArea())
+        .background(WindowConfigurator(floating: floating, hidden: hidden))
+        .preferredColorScheme(.dark)
+    }
+}
+
+let sampleScript = """
+Welcome to Smart Prompter. Paste your script here, then press Start.
+
+As you read out loud, the text follows your voice and scrolls at your pace. If you skip ahead, it finds you. If you go off on a tangent, it waits, and picks up again the moment you return to the script.
+
+Make the window bigger to see more of your script, or smaller to see less. Click any word to jump there.
+"""
